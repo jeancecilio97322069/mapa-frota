@@ -655,6 +655,8 @@ async function tratar(lista){
     const ft = aplicarFallbackFT();   // fazenda·talhão por posição p/ tarefas sem cadastro
     let msg = new Set(UNIDADES.map(u=>u.frota)).size+' frota(s) · '+UNIDADES.length+' unidade(s) · '+totalN.toLocaleString('pt-BR')+' registros';
     if(ft.resolvidas) msg += ' · '+ft.resolvidas+' fazenda·talhão por posição';
+    const desl = UNIDADES.filter(u=>u.ini && Math.abs(u.ini.lateral||0)>=3);
+    if(desl.length) msg += ' · ATENÇÃO: '+[...new Set(desl.map(u=>'antena declarada a '+Math.abs(u.ini.lateral).toLocaleString('pt-BR')+' m p/ o lado no perfil do trator '+u.ini.trator))].join('; ')+' — faixas corrigidas igual ao monitor';
     if(ft.semFaz)     msg += ' · '+ft.semFaz+' sem fazenda'+(ft.comPoligono?'':' (importe o SHP de talhões/perímetros p/ resolver)');
     st.textContent = msg;
     montarTabelas();
@@ -749,7 +751,7 @@ async function carregarZip(zip, frota, st){
     if(!bin) continue;
     st.textContent = frota+' · decodificando '+base+'…';
     await new Promise(r=>setTimeout(r,10));
-    const u = normalizarISO(xmls[nomeX], bin, frota, base, cad.dvc);
+    const u = normalizarISO(xmls[nomeX], bin, frota, base, cad.dvc, (cad.porTLG[base]||{}).veiculo);
     if(u){
       const info = cad.porTLG[base] || {};
       u.tarefa = info.tarefa||''; u.talhao = info.talhao||'';
@@ -1465,6 +1467,8 @@ function parseCadastro(textos){
       const info = {
         tarefa:t.getAttribute('B')||'', talhao:p.nome||'',
         fazenda:fz.nome||'', cliente:ctr[fz.ctr]||'', pfd:t.getAttribute('E')||'',
+        // trator usado na tarefa (Topcon: P231_vehicle; senão o último CNN) -> offsets da antena dele
+        veiculo:t.getAttribute('P231_vehicle') || ([...t.querySelectorAll('CNN')].map(c=>c.getAttribute('A')).pop()||''),
         produto:prods.join(' + ')
       };
       t.querySelectorAll('TLG').forEach(g=>{
@@ -1509,8 +1513,10 @@ function escalaDe(det, ddi){
    - estado por seção: DDI 00A1 (seções 1-16), 00A2 (17-32)… 2 bits/seção, 01 = ligada
    - posição lateral: DPT 0087 (Y, + = direita do sentido de deslocamento), largura: DPT 0043
    - recuo da barra em relação à antena: (X barra − X conector do implemento) + (X conector do trator − X antena)
+   - deslocamento lateral idem com Y (0087): o TLG grava a posição da ANTENA; se o perfil do trator declara a
+     antena fora do eixo (ex.: Y=28000 mm), o monitor pinta a barra deslocada e o log tem que ser corrigido igual
    Retorna null se faltar algo — aí a pintura continua no modo antigo (faixa centrada). */
-function geometriaSecoesISO(dlvs, dets){
+function geometriaSecoesISO(dlvs, dets, veiculo){
   if(!dets) return null;
   const iA1 = dlvs.findIndex(d=>d.ddi==='00A1');
   if(iA1<0) return null;
@@ -1540,15 +1546,24 @@ function geometriaSecoesISO(dlvs, dets){
   const xBarra = (barra && dptDe(barra,'0086')) || (secs.length && dptDe(secs[0],'0086')) || 0;
   const conImpl = dv.dets.find(x=>x.tipo==='6');
   const xConImpl = conImpl ? (dptDe(conImpl,'0086')||0) : 0;
-  let xAntena = 0, xConTrator = 0;
-  const gps = Object.values(dets).find(x=>x.tipo==='7' && x.dvc!==dv);
+  const yBarra = (barra && dptDe(barra,'0087')) || 0;
+  const yConImpl = conImpl ? (dptDe(conImpl,'0087')||0) : 0;
+  let xAntena = 0, xConTrator = 0, yAntena = 0, yConTrator = 0, nomeTrator = '';
+  const todos = Object.values(dets);
+  const gps = (veiculo && todos.find(x=>x.tipo==='7' && x.dvc.id===veiculo)) || todos.find(x=>x.tipo==='7' && x.dvc!==dv);
   if(gps){
     xAntena = dptDe(gps,'0086')||0;
-    const cons = gps.dvc.dets.filter(x=>x.tipo==='6').map(x=>dptDe(x,'0086')).filter(v=>v!==null);
-    if(cons.length) xConTrator = xBarra<=0 ? Math.min(...cons) : Math.max(...cons);
+    yAntena = dptDe(gps,'0087')||0;
+    nomeTrator = (gps.dvc.nome||'')+' ('+gps.dvc.id+')';
+    const cons = gps.dvc.dets.filter(x=>x.tipo==='6' && dptDe(x,'0086')!==null);
+    if(cons.length){
+      const con = cons.reduce((a,b)=> (xBarra<=0 ? dptDe(b,'0086')<dptDe(a,'0086') : dptDe(b,'0086')>dptDe(a,'0086')) ? b : a);
+      xConTrator = dptDe(con,'0086'); yConTrator = dptDe(con,'0087')||0;
+    }
   }
   const recuo = ((xBarra - xConImpl) + (xConTrator - xAntena))/1000;
-  return {secoes, offsets, largTotal:secoes.reduce((s,w)=>s+w,0), blocos, recuo};
+  const lateral = ((yBarra - yConImpl) + (yConTrator - yAntena))/1000;   // + = direita do sentido
+  return {secoes, offsets, largTotal:secoes.reduce((s,w)=>s+w,0), blocos, recuo, lateral, nomeTrator};
 }
 /* rumo (graus, horário a partir do norte) pela própria trilha GPS — janela de ±1,5 m */
 function rumoTrilha(lat, lon, tempo, n){
@@ -1580,7 +1595,7 @@ function rumoTrilha(lat, lon, tempo, n){
 
 /* ================= Fonte ISO-XML ================= */
 const TAM = {i4:4,u4:4,u2:2,u1:1};
-function normalizarISO(xmlTxt, buf, frota, nome, dets){
+function normalizarISO(xmlTxt, buf, frota, nome, dets, veiculo){
   const doc = new DOMParser().parseFromString(xmlTxt, 'text/xml');
   const tim = doc.querySelector('TIM');
   if(!tim) return null;
@@ -1659,8 +1674,9 @@ function normalizarISO(xmlTxt, buf, frota, nome, dets){
   const tempo=new Float64Array(n);
   for(let i=0;i<n;i++) tempo[i] = dia[i]*86400000 + ms[i];
   const kx = 111320*Math.cos((lat[0]||0)*Math.PI/180), ky = 111132;
+  const latA = lat.slice(), lonA = lon.slice();   // trilha da antena (velocidade)
   // seções reais (DVC + 00A1): cada seção na sua posição lateral, barra no recuo correto
-  const geo = geometriaSecoesISO(L.dlvs, dets);
+  const geo = geometriaSecoesISO(L.dlvs, dets, veiculo);
   let head=null, mask=null, ini=null;
   if(geo){
     const cols = geo.blocos.map(k=>colFF(k));
@@ -1674,14 +1690,15 @@ function normalizarISO(xmlTxt, buf, frota, nome, dets){
         if(!isNaN(v) && (((v|0)>>>(2*(s&15)))&3)===1) m |= (1<<s);
       }
       mask[i]=m;
-      // GPS -> centro da barra (recuo ao longo do rumo)
-      if(geo.recuo && !(lat[i]===0&&lon[i]===0) && !isNaN(head[i])){
-        const h = head[i]*Math.PI/180;
-        lat[i] += geo.recuo*Math.cos(h)/ky;
-        lon[i] += geo.recuo*Math.sin(h)/(111320*Math.cos(lat[i]*Math.PI/180));
+      // antena (GPS) -> centro da barra: recuo ao longo do rumo + deslocamento lateral
+      if((geo.recuo||geo.lateral) && !(lat[i]===0&&lon[i]===0) && !isNaN(head[i])){
+        const h = head[i]*Math.PI/180, sh=Math.sin(h), ch=Math.cos(h);
+        const dN = geo.recuo*ch - geo.lateral*sh, dE = geo.recuo*sh + geo.lateral*ch;
+        lon[i] += dE/(111320*Math.cos(lat[i]*Math.PI/180));
+        lat[i] += dN/ky;
       }
     }
-    ini = {secoes:geo.secoes, offsets:geo.offsets, largTotal:geo.largTotal, recuo:geo.recuo};
+    ini = {secoes:geo.secoes, offsets:geo.offsets, largTotal:geo.largTotal, recuo:geo.recuo, lateral:geo.lateral, trator:geo.nomeTrator};
   }
   const cacheLarg = new Map();
   const largMask = mk => {
@@ -1703,8 +1720,8 @@ function normalizarISO(xmlTxt, buf, frota, nome, dets){
     // velocidade GPS: janela de ~1 s
     while(j<i && tempo[i]-tempo[j] > 1200) j++;
     const dt = (tempo[i]-tempo[j])/1000;
-    if(dt>0.3 && !(lat[i]===0&&lon[i]===0) && !(lat[j]===0&&lon[j]===0)){
-      const dx=(lon[i]-lon[j])*kx, dy=(lat[i]-lat[j])*ky;
+    if(dt>0.3 && !(latA[i]===0&&lonA[i]===0) && !(latA[j]===0&&lonA[j]===0)){
+      const dx=(lonA[i]-lonA[j])*kx, dy=(latA[i]-latA[j])*ky;
       vel[i]=Math.hypot(dx,dy)/dt*3.6;
     }
   }
