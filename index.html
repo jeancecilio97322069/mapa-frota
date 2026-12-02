@@ -30,6 +30,13 @@ header p{font-size:11px;opacity:.85;font-family:var(--mono)}
 .btn-globo:disabled{opacity:.3;cursor:default;background:var(--painel);color:var(--tinta2)}
 .btn-globo svg{width:15px;height:15px}
 td.globo,th.globo{text-align:center;width:40px;padding-left:4px;padding-right:4px}
+.botao.mini{padding:8px 10px;font-size:12px;margin-top:8px;width:100%}
+.pa-bloco{border-top:1px solid var(--borda);margin-top:10px;padding-top:4px}
+#pa-res{font-size:10px;font-family:var(--mono);margin-top:6px}
+.pa-item{padding:4px 2px;border-bottom:1px solid #edf0ec;cursor:pointer}
+.pa-item:hover{background:rgba(46,125,70,.10)}
+.btn-lixo{color:var(--vermelho)}
+.btn-lixo:hover,.btn-lixo:active{background:var(--vermelho);color:#fff;border-color:var(--vermelho)}
 .aba.ativa{color:var(--verde);border-bottom-color:var(--verde)}
 main{flex:1;overflow:hidden;position:relative}
 .tela{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none;padding:14px}
@@ -181,7 +188,7 @@ label{font-size:11px;font-weight:700;color:var(--tinta2);text-transform:uppercas
     <div class="cartao" id="cartao-unids" style="display:none">
       <h2>Frotas e unidades carregadas</h2>
       <div style="overflow-x:auto"><table id="tab-unids">
-        <thead><tr><th>Frota</th><th>Unidade</th><th>Fonte</th><th>Cliente</th><th>Fazenda</th><th>Talhão (OS)</th><th>Operação</th><th class="globo" title="Ver no mapa">Mapa</th><th class="num">Registros</th><th>Início</th><th>Fim</th></tr></thead>
+        <thead><tr><th>Frota</th><th>Unidade</th><th>Fonte</th><th>Cliente</th><th>Fazenda</th><th>Talhão (OS)</th><th>Operação</th><th class="globo" title="Ver no mapa">Mapa</th><th class="num">Registros</th><th>Início</th><th>Fim</th><th class="globo" title="Excluir unidade">Excluir</th></tr></thead>
         <tbody></tbody>
       </table></div>
     </div>
@@ -276,6 +283,40 @@ label{font-size:11px;font-weight:700;color:var(--tinta2);text-transform:uppercas
         <div class="chk"><input type="checkbox" id="chk-nomes-talh"><span>Nome do talhão no mapa</span></div>
         <label>Atributo do talhão</label>
         <select id="sel-attr-talh"><option value="auto">Automático</option></select>
+      </div>
+      <div class="pa-bloco">
+        <label>Perímetro aplicado</label>
+        <select id="pa-grupo">
+          <option value="tudo" selected>Dissolver tudo — 1 polígono por mancha</option>
+          <option value="os">Dissolver por talhão (OS)</option>
+          <option value="fazenda">Dissolver por fazenda</option>
+          <option value="unidade">Por pintura (unidade)</option>
+        </select>
+        <label>Fechar falhas entre passadas até</label>
+        <select id="pa-gap">
+          <option value="0">Não fechar</option>
+          <option value="1" selected>1 m</option>
+          <option value="3">3 m</option>
+          <option value="6">6 m</option>
+          <option value="12">12 m</option>
+        </select>
+        <label>Falha interna (sem aplicação) — preencher até</label>
+        <select id="pa-buracos">
+          <option value="0" selected>Não preencher</option>
+          <option value="0.05">0,05 ha</option>
+          <option value="0.2">0,2 ha</option>
+          <option value="1">1 ha</option>
+          <option value="todos">Todas</option>
+        </select>
+        <button type="button" class="botao mini" id="pa-calc">Calcular perímetro</button>
+        <div id="pa-opcoes" style="display:none">
+          <div class="chk"><input type="checkbox" id="pa-ver" checked><span>Mostrar perímetro</span></div>
+          <div class="chk"><input type="checkbox" id="pa-rot" checked><span>Área (ha) no mapa</span></div>
+          <label>Cor do perímetro</label>
+          <input type="color" id="pa-cor" value="#ff1f1f" style="width:100%;height:30px;border:1px solid #ccc;border-radius:6px;padding:2px;background:#fff">
+          <button type="button" class="botao mini" id="pa-exp">Exportar SHP do perímetro</button>
+        </div>
+        <div id="pa-res"></div>
       </div>
       <div id="status-camada" style="font-size:10px;font-family:var(--mono);color:var(--ambar);min-height:12px;margin-top:6px"></div>
       <div id="legenda"></div>
@@ -618,6 +659,7 @@ async function tratar(lista){
     st.textContent = msg;
     montarTabelas();
     montarSeletores();
+    limparPerimAplic();
     if(mapa && document.getElementById('tela-mapa').classList.contains('ativa')) desenharMapa();
   }catch(err){
     st.textContent = 'Erro: '+err.message; st.style.color='var(--vermelho)';
@@ -1857,12 +1899,41 @@ function montarTabelas(){
       '<td style="font-family:inherit">'+cel(u.operacao||u.tarefa)+(u.produto?' <span style="color:var(--tinta2)">· '+escHtml(u.produto)+'</span>':'')+'</td>'+
       '<td class="globo"><button class="btn-globo" data-ix="'+ix+'" title="Ver esta pintura no mapa"'+(bboxUnidade(u)?'':' disabled')+'>'+SVG_GLOBO+'</button></td>'+
       '<td class="num">'+u.n.toLocaleString('pt-BR')+'</td>'+
-      '<td>'+u.dataHora(0)+'</td><td>'+u.dataHora(u.n-1)+'</td></tr>';
+      '<td>'+u.dataHora(0)+'</td><td>'+u.dataHora(u.n-1)+'</td>'+
+      '<td class="globo"><button class="btn-globo btn-lixo" data-del="'+ix+'" title="Excluir esta unidade">'+SVG_LIXO+'</button></td></tr>';
   });
-  tb.querySelectorAll('.btn-globo').forEach(b=>b.addEventListener('click', ()=>focarUnidade(+b.dataset.ix)));
+  tb.querySelectorAll('.btn-globo[data-ix]').forEach(b=>b.addEventListener('click', ()=>focarUnidade(+b.dataset.ix)));
+  tb.querySelectorAll('.btn-lixo').forEach(b=>b.addEventListener('click', ()=>excluirUnidade(+b.dataset.del)));
   document.getElementById('cartao-unids').style.display = UNIDADES.length?'block':'none';
 }
 const SVG_GLOBO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+const SVG_LIXO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+/* lixeira da tabela: remove só aquela unidade (importação errada) e refaz tabela, filtros e mapa */
+function excluirUnidade(ix){
+  const u = UNIDADES[ix]; if(!u) return;
+  const desc = 'Frota '+u.frota+' · '+u.nome+(osDe(u)?' · OS '+osDe(u):'')+' ('+u.n.toLocaleString('pt-BR')+' registros)';
+  if(!confirm('Excluir esta unidade?\n\n'+desc)) return;
+  UNIDADES.splice(ix,1);
+  // contornos internos (TASKDATA) da frota saem junto se não sobrou nenhuma unidade dela
+  if(!UNIDADES.some(x=>x.frota===u.frota)){
+    for(let k=TALHOES.length-1;k>=0;k--) if(TALHOES[k].frota===u.frota) TALHOES.splice(k,1);
+    _FALLBACK_IDX=null;
+  }
+  MAPA_SUJO = true;
+  const st = document.getElementById('status');
+  st.style.color='var(--tinta2)';
+  if(UNIDADES.length){
+    const totalN = UNIDADES.reduce((s,x)=>s+x.n,0);
+    st.textContent = 'Excluída: '+desc+' · restam '+new Set(UNIDADES.map(x=>x.frota)).size+' frota(s) · '+UNIDADES.length+' unidade(s) · '+totalN.toLocaleString('pt-BR')+' registros';
+  } else st.textContent = 'Excluída: '+desc+' · nenhuma unidade carregada.';
+  montarTabelas();
+  montarSeletores();
+  limparPerimAplic();
+  if(mapa){
+    if(document.getElementById('tela-mapa').classList.contains('ativa')) desenharMapa(true);
+    else if(camada){ mapa.removeLayer(camada); camada=null; }
+  }
+}
 /* caixa envolvente da pintura (só pontos aplicando; se não houver, todos os pontos válidos) */
 function bboxUnidade(u){
   if(u._bb!==undefined) return u._bb;
@@ -2396,6 +2467,353 @@ function abrirPopup(e){
   L.popup({maxWidth:280}).setLatLng(e.latlng).setContent(html).openOn(mapa);
 }
 
+/* ================= Perímetro aplicado (união das faixas, sem sobreposição) =================
+   1) as faixas (mesmos polígonos da exportação, já com corte de seção) são pintadas numa grade
+      métrica fina (0,5 m; aumenta sozinha em áreas muito grandes p/ caber na memória do celular)
+   2) área aplicada = nº de células pintadas × área da célula  -> passada duplicada conta 1 vez só
+   3) fechamento morfológico (dilata + erode) fecha frestas entre passadas até X m
+   4) opcional: preenche "buracos" internos (falha/área não aplicada dentro do talhão)
+   5) contorno das células -> anel em metros -> Douglas-Peucker (tira a escadinha) -> lat/lon */
+let PERIM_APLIC = [], camadaPerimAplic = null, RENDER_PA = null;
+function _dilatar(m,W,H,k,erodir){
+  const t=new Uint8Array(W*H), o=new Uint8Array(W*H), pre=new Int32Array(Math.max(W,H)+1);
+  for(let y=0;y<H;y++){
+    const b=y*W;
+    for(let x=0;x<W;x++) pre[x+1]=pre[x]+m[b+x];
+    for(let x=0;x<W;x++){
+      const lo=x-k<0?0:x-k, hi=x+k+1>W?W:x+k+1, s=pre[hi]-pre[lo];
+      t[b+x] = erodir ? (s===hi-lo?1:0) : (s>0?1:0);
+    }
+  }
+  for(let x=0;x<W;x++){
+    for(let y=0;y<H;y++) pre[y+1]=pre[y]+t[y*W+x];
+    for(let y=0;y<H;y++){
+      const lo=y-k<0?0:y-k, hi=y+k+1>H?H:y+k+1, s=pre[hi]-pre[lo];
+      o[y*W+x] = erodir ? (s===hi-lo?1:0) : (s>0?1:0);
+    }
+  }
+  return o;
+}
+/* preenche "buracos" (vazio cercado por aplicação) de até maxCel células; Infinity = todos */
+function _preencherBuracos(m,W,H,maxCel){
+  if(!(maxCel>0)) return;
+  const vis=new Uint8Array(W*H), pilha=new Int32Array(W*H); let sp=0;
+  const empurra=i=>{ if(!m[i]&&!vis[i]){ vis[i]=1; pilha[sp++]=i; } };
+  const viz=(i,f)=>{ const x=i%W; if(x>0) f(i-1); if(x<W-1) f(i+1); if(i>=W) f(i-W); if(i<W*(H-1)) f(i+W); };
+  for(let x=0;x<W;x++){ empurra(x); empurra((H-1)*W+x); }
+  for(let y=0;y<H;y++){ empurra(y*W); empurra(y*W+W-1); }
+  while(sp) viz(pilha[--sp], empurra);          // tudo que é "fora"
+  const lista=new Int32Array(W*H);
+  for(let i0=0;i0<W*H;i0++){
+    if(m[i0]||vis[i0]) continue;
+    let n=0; sp=0; vis[i0]=1; pilha[sp++]=i0;
+    while(sp){ const i=pilha[--sp]; lista[n++]=i; viz(i, j=>{ if(!m[j]&&!vis[j]){ vis[j]=1; pilha[sp++]=j; } }); }
+    if(n<=maxCel) for(let k=0;k<n;k++) m[lista[k]]=1;
+  }
+}
+/* bordas entre célula cheia e vazia viram arestas orientadas (cheio à direita, y p/ baixo) e são encadeadas em anéis */
+function _tracarContornos(m,W,H){
+  const V=W+1, eV=[], eD=[], out1=new Map(), out2=new Map();
+  const cel=(x,y)=>(x>=0&&y>=0&&x<W&&y<H)?m[y*W+x]:0;
+  const add=(vx,vy,d)=>{ const k=vy*V+vx, i=eV.length; eV.push(k); eD.push(d); if(out1.has(k)) out2.set(k,i); else out1.set(k,i); };
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    if(!m[y*W+x]) continue;
+    if(!cel(x,y-1)) add(x,y,0);
+    if(!cel(x+1,y)) add(x+1,y,1);
+    if(!cel(x,y+1)) add(x+1,y+1,2);
+    if(!cel(x-1,y)) add(x,y+1,3);
+  }
+  const DX=[1,0,-1,0], DY=[0,1,0,-1], usado=new Uint8Array(eV.length), aneis=[];
+  for(let s=0;s<eV.length;s++){
+    if(usado[s]) continue;
+    const anel=[]; let e=s, dAnt=-1;
+    const v0=eV[s], x0=v0%V, y0=(v0-x0)/V, d0=eD[s];
+    const cel0 = d0===0 ? y0*W+x0 : d0===1 ? y0*W+x0-1 : d0===2 ? (y0-1)*W+x0-1 : (y0-1)*W+x0;
+    while(true){
+      usado[e]=1;
+      const v=eV[e], vx=v%V, vy=(v-vx)/V, d=eD[e];
+      if(d!==dAnt) anel.push(vx,vy);        // só os cantos (tira os pontos colineares)
+      dAnt=d;
+      const k=(vy+DY[d])*V+(vx+DX[d]);
+      let a=out1.get(k), b=out2.get(k);
+      if(a!==undefined && usado[a]) a=undefined;
+      if(b!==undefined && usado[b]) b=undefined;
+      if(a===undefined && b===undefined) break;
+      if(a!==undefined && b!==undefined){ const pref=(d+1)%4; e = eD[a]===pref ? a : (eD[b]===pref ? b : a); }
+      else e = a!==undefined ? a : b;
+    }
+    if(anel.length>=6){ anel.cel=cel0; aneis.push(anel); }
+  }
+  return aneis;
+}
+function _simplificarAnel(p,tol){
+  const n=p.length; if(n<5) return p;
+  let far=0, fd=-1;
+  for(let i=1;i<n;i++){ const d=(p[i][0]-p[0][0])**2+(p[i][1]-p[0][1])**2; if(d>fd){fd=d;far=i;} }
+  const keep=new Uint8Array(n); keep[0]=keep[far]=1;
+  const g=i=>p[i%n], tol2=tol*tol, pilha=[[0,far],[far,n]];
+  while(pilha.length){
+    const [a,b]=pilha.pop(); if(b-a<2) continue;
+    const A=g(a), B=g(b), dx=B[0]-A[0], dy=B[1]-A[1], L2=dx*dx+dy*dy;
+    let md=-1, mi=-1;
+    for(let i=a+1;i<b;i++){
+      const P=g(i); let t=L2?((P[0]-A[0])*dx+(P[1]-A[1])*dy)/L2:0; t=t<0?0:t>1?1:t;
+      const d=(P[0]-A[0]-t*dx)**2+(P[1]-A[1]-t*dy)**2;
+      if(d>md){md=d;mi=i;}
+    }
+    if(md>tol2){ keep[mi]=1; pilha.push([a,mi],[mi,b]); }
+  }
+  return p.filter((_,i)=>keep[i]);
+}
+function _areaShoelace(p){ let s=0; for(let i=0,j=p.length-1;i<p.length;j=i++) s+=p[j][0]*p[i][1]-p[i][0]*p[j][1]; return s/2; }
+function perimetroDeQuads(quads, gap, buracoMaxM2){
+  const proj=projetor(quads[0].anel[0][0]);
+  const P=new Float64Array(quads.length*8), A=new Float64Array(quads.length);
+  let mnX=Infinity,mnY=Infinity,mxX=-Infinity,mxY=-Infinity;
+  for(let k=0;k<quads.length;k++){
+    const q=quads[k]; let s=0;
+    for(let j=0;j<4;j++){
+      const [x,y]=proj.aXY(q.anel[j][0],q.anel[j][1]);
+      P[k*8+2*j]=x; P[k*8+2*j+1]=y;
+      if(x<mnX)mnX=x; if(x>mxX)mxX=x; if(y<mnY)mnY=y; if(y>mxY)mxY=y;
+    }
+    for(let j=0;j<4;j++){ const i1=k*8+2*j, i2=k*8+2*((j+1)%4); s+=P[i1]*P[i2+1]-P[i2]*P[i1+1]; }
+    A[k]=Math.abs(s)/2;
+  }
+  const w=mxX-mnX, h=mxY-mnY;
+  const c=Math.max(0.5, Math.sqrt(w*h/8e6), w/7000, h/7000);   // célula (m)
+  const kR=gap>0 ? Math.max(1, Math.round(gap/2/c)) : 0;
+  const pad=kR+3;
+  const W=Math.ceil(w/c)+2*pad, H=Math.ceil(h/c)+2*pad;
+  const x0=mnX-pad*c, y1=mxY+pad*c;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle='#000';
+  for(let k=0;k<quads.length;k++){
+    ctx.beginPath();
+    for(let j=0;j<4;j++){
+      const px=(P[k*8+2*j]-x0)/c, py=(y1-P[k*8+2*j+1])/c;
+      if(j) ctx.lineTo(px,py); else ctx.moveTo(px,py);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  const img=ctx.getImageData(0,0,W,H).data;
+  cv.width=cv.height=0;
+  const bruto=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++) if(img[4*i+3]>=128) bruto[i]=1;
+  let m = kR>0 ? _dilatar(_dilatar(bruto,W,H,kR,false),W,H,kR,true) : bruto.slice();
+  _preencherBuracos(m,W,H, buracoMaxM2===Infinity ? Infinity : buracoMaxM2/(c*c));
+  // manchas (componentes conectados, vizinhança 4 — igual ao traçado do contorno)
+  const lab=new Int32Array(W*H), pilha=new Int32Array(W*H); let nComp=0;
+  for(let i0=0;i0<W*H;i0++){
+    if(!m[i0]||lab[i0]) continue;
+    nComp++; let sp=0; lab[i0]=nComp; pilha[sp++]=i0;
+    while(sp){
+      const i=pilha[--sp], x=i%W;
+      const t=j=>{ if(m[j]&&!lab[j]){ lab[j]=nComp; pilha[sp++]=j; } };
+      if(x>0) t(i-1); if(x<W-1) t(i+1); if(i>=W) t(i-W); if(i<W*(H-1)) t(i+W);
+    }
+  }
+  const pecas=[]; for(let k=0;k<=nComp;k++) pecas.push({aneis:[], areaPer:0, aplic:0, bruta:0, perimM:0, unids:new Set()});
+  for(let i=0;i<W*H;i++) if(bruto[i] && lab[i]) pecas[lab[i]].aplic+=c*c;
+  // área bruta e unidades de cada mancha: pelo centro de cada polígono de faixa
+  for(let k=0;k<quads.length;k++){
+    let cx=0, cy=0; for(let j=0;j<4;j++){ cx+=P[k*8+2*j]; cy+=P[k*8+2*j+1]; }
+    const ix=Math.floor((cx/4-x0)/c), iy=Math.floor((y1-cy/4)/c);
+    let l = (ix>=0&&iy>=0&&ix<W&&iy<H) ? lab[iy*W+ix] : 0;
+    if(!l){ const px=Math.floor((P[k*8]-x0)/c), py=Math.floor((y1-P[k*8+1])/c); if(px>=0&&py>=0&&px<W&&py<H) l=lab[py*W+px]; }
+    if(l){ pecas[l].bruta+=A[k]; pecas[l].unids.add(quads[k].u); }
+  }
+  const tol=Math.max(0.4, c*0.9);
+  for(const r of _tracarContornos(m,W,H)){
+    const l=lab[r.cel]; if(!l) continue;
+    let pts=[]; for(let i=0;i<r.length;i+=2) pts.push([x0+r[i]*c, y1-r[i+1]*c]);
+    pts=_simplificarAnel(pts,tol);
+    if(pts.length<3) continue;
+    const a=-_areaShoelace(pts);                 // externo > 0, buraco < 0
+    if(a<0 && -a<100) continue;                  // buraquinho < 100 m²: ignora
+    const pc=pecas[l];
+    for(let i=0,j=pts.length-1;i<pts.length;j=i++) pc.perimM+=Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1]);
+    pc.areaPer+=a;
+    pc.aneis.push({a, ll:pts.map(p=>proj.aLL(p[0],p[1]))});
+  }
+  const AREA_MIN=500;                            // mancha < 0,05 ha (ponta de manobra, ruído) sai
+  const saida=[];
+  for(let k=1;k<=nComp;k++){
+    const pc=pecas[k];
+    if(pc.areaPer<AREA_MIN || !pc.aneis.some(r=>r.a>0)) continue;
+    pc.aneis.sort((p,q)=>q.a-p.a);               // externo primeiro (rótulo vai nele), buracos no fim
+    pc.aneisLL=pc.aneis.map(r=>r.ll); delete pc.aneis;
+    pc.celula=c;
+    saida.push(pc);
+  }
+  return saida;
+}
+function limparPerimAplic(){
+  PERIM_APLIC=[];
+  if(camadaPerimAplic && mapa){ mapa.removeLayer(camadaPerimAplic); }
+  camadaPerimAplic=null;
+  const r=document.getElementById('pa-res'); if(r) r.innerHTML='';
+  const o=document.getElementById('pa-opcoes'); if(o) o.style.display='none';
+}
+const fmtHa = (m2,d=2)=>(m2/10000).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* junta grupos que se tocam/estão perto (bbox + ~100 m) p/ a grade não ficar gigante com fazendas longe uma da outra */
+function _clusterEspacial(itens){
+  const pai=itens.map((_,i)=>i), raiz=i=>{ while(pai[i]!==i){ pai[i]=pai[pai[i]]; i=pai[i]; } return i; };
+  const M=0.001;
+  for(let i=0;i<itens.length;i++) for(let j=i+1;j<itens.length;j++){
+    const a=itens[i].bb, b=itens[j].bb;
+    if(a[0][0]-M<=b[1][0] && b[0][0]-M<=a[1][0] && a[0][1]-M<=b[1][1] && b[0][1]-M<=a[1][1]) pai[raiz(i)]=raiz(j);
+  }
+  const g=new Map();
+  itens.forEach((it,i)=>{ const r=raiz(i); if(!g.has(r)) g.set(r,[]); g.get(r).push(it); });
+  return [...g.values()];
+}
+async function calcularPerimAplic(){
+  const res=document.getElementById('pa-res');
+  garantirMapa();
+  const unids=unidadesVisiveis();
+  if(!unids.length){ res.textContent='Nada exibido no mapa.'; return; }
+  const modo=document.getElementById('pa-grupo').value;
+  const gap=parseFloat(document.getElementById('pa-gap').value)||0;
+  const bur=document.getElementById('pa-buracos').value;
+  const buracoMax = bur==='todos' ? Infinity : (parseFloat(bur)||0)*10000;
+  const inv=document.getElementById('chk-inv').checked;
+  const areaSel=FILTRO.area;
+  res.textContent='Calculando…';
+  await new Promise(r=>setTimeout(r,20));
+  // faixas por unidade (respeita dia e área do filtro do mapa)
+  const itens=[];
+  for(const u of unids){
+    const fD = DIAS_SEL.size ? (i=>DIAS_SEL.has(u.dataHora(i).substring(0,10))) : null;
+    const fA = areaSel!==TODAS ? (i=>pontoNaArea(u.lat[i],u.lon[i],areaSel)) : null;
+    const keep = (fD&&fA) ? (i=>fD(i)&&fA(i)) : (fD||fA||null);
+    const quads=gerarQuadsUnidade(u, 1, inv, keep);
+    if(!quads.length) continue;
+    let a=90,b=180,c=-90,d=-180;
+    for(const q of quads) for(const p of q.anel){ if(p[0]<a)a=p[0]; if(p[0]>c)c=p[0]; if(p[1]<b)b=p[1]; if(p[1]>d)d=p[1]; }
+    const ch = modo==='unidade' ? 'U'+UNIDADES.indexOf(u)
+             : modo==='os' ? [u.cliente||'',u.fazenda||'',osDe(u)].join('\u0001')
+             : modo==='fazenda' ? (u.fazenda||'') : '';
+    itens.push({u, quads, bb:[[a,b],[c,d]], ch});
+  }
+  // grupos: chave do modo; dentro de cada chave, separa o que está longe
+  const porCh=new Map();
+  for(const it of itens){ if(!porCh.has(it.ch)) porCh.set(it.ch,[]); porCh.get(it.ch).push(it); }
+  const grupos=[];
+  for(const [ch,lst] of porCh) for(const cl of _clusterEspacial(lst)) grupos.push({ch, itens:cl});
+  const lista=[]; let n=0;
+  for(const g of grupos){
+    res.textContent='Calculando '+(++n)+'/'+grupos.length+'…';
+    await new Promise(r=>setTimeout(r,15));
+    const quads=[]; for(const it of g.itens){ for(const q of it.quads) quads.push(q); it.quads=null; }
+    let pecas;
+    try{ pecas=perimetroDeQuads(quads, gap, buracoMax); }catch(e){ console.warn('perímetro', e); continue; }
+    pecas.sort((p,q)=>q.areaPer-p.areaPer);
+    pecas.forEach((pc,i)=>{
+      const us=[...pc.unids]; if(!us.length) us.push(g.itens[0].u);
+      const uni=k=>[...new Set(us.map(k).filter(Boolean))].join(', ');
+      const u0=us[0];
+      let rot = modo==='unidade' ? 'Frota '+u0.frota+' · '+u0.nome+(osDe(u0)?' · OS '+osDe(u0):'')
+              : modo==='os' ? ([u0.fazenda, osDe(u0)?'OS '+osDe(u0):''].filter(Boolean).join(' · ') || 'Sem OS')
+              : modo==='fazenda' ? (u0.fazenda||'Sem fazenda')
+              : ([uni(u=>u.fazenda), uni(u=>osDe(u)) ? 'OS '+uni(u=>osDe(u)) : ''].filter(Boolean).join(' · ') || 'Mancha');
+      if(pecas.length>1) rot += ' · parte '+(i+1)+'/'+pecas.length;
+      lista.push({...pc, rot, frota:uni(u=>u.frota), cliente:uni(u=>u.cliente), fazenda:uni(u=>u.fazenda),
+        talhao:uni(u=>osDe(u)), unidade:uni(u=>u.nome)});
+    });
+  }
+  PERIM_APLIC=lista;
+  document.getElementById('pa-opcoes').style.display = lista.length?'block':'none';
+  if(!lista.length){ res.textContent='Nenhuma faixa aplicada no filtro atual.'; desenharPerimAplic(); return; }
+  const tot=lista.reduce((s,r)=>({p:s.p+r.areaPer,a:s.a+r.aplic,b:s.b+r.bruta}),{p:0,a:0,b:0});
+  res.innerHTML = '<div style="padding:4px 2px;border-bottom:1px solid var(--borda)"><b>'+lista.length+' polígono(s) · perímetro '+fmtHa(tot.p)+' ha</b><br>aplicada '+fmtHa(tot.a)+' ha · bruta '+fmtHa(tot.b)+' ha · sobrep. '+(tot.a>0?((tot.b-tot.a)/tot.a*100).toFixed(1):'0')+'%</div>' +
+    lista.map((r,i)=>
+    '<div class="pa-item" data-i="'+i+'"><b>'+escHtml(r.rot)+'</b><br>Perímetro <b>'+fmtHa(r.areaPer)+' ha</b> · aplicada '+fmtHa(r.aplic)+
+    ' · sobrep. '+(r.aplic>0?((r.bruta-r.aplic)/r.aplic*100).toFixed(1):'0')+'%</div>').join('');
+  res.querySelectorAll('.pa-item').forEach(el=>el.addEventListener('click',()=>{
+    const r=PERIM_APLIC[+el.dataset.i]; if(!r) return;
+    mapa.fitBounds(L.latLngBounds(r.aneisLL.flat()).pad(0.08));
+  }));
+  desenharPerimAplic();
+}
+function htmlPerimAplic(r){
+  const sob=r.bruta-r.aplic;
+  const lin=(a,b)=>'<tr><td>'+a+'</td><td class="num"><b>'+b+'</b></td></tr>';
+  return '<b>Perímetro aplicado</b><br>'+escHtml(r.rot)+'<table>'+
+    (r.cliente?lin('Cliente',escHtml(r.cliente)):'')+(r.fazenda?lin('Fazenda',escHtml(r.fazenda)):'')+
+    (r.talhao?lin('Talhão (OS)',escHtml(r.talhao)):'')+lin('Frota',escHtml(r.frota))+
+    lin('Área do perímetro',fmtHa(r.areaPer)+' ha')+
+    lin('Área aplicada (sem sobrep.)',fmtHa(r.aplic)+' ha')+
+    lin('Área bruta (com sobrep.)',fmtHa(r.bruta)+' ha')+
+    lin('Sobreposição',fmtHa(sob)+' ha ('+(r.aplic>0?(sob/r.aplic*100).toFixed(1):'0')+'%)')+
+    lin('Perímetro',Math.round(r.perimM).toLocaleString('pt-BR')+' m')+
+    '</table><span style="color:#888">grade '+r.celula.toFixed(2)+' m</span>';
+}
+function desenharPerimAplic(){
+  if(!mapa) return;
+  if(camadaPerimAplic){ mapa.removeLayer(camadaPerimAplic); camadaPerimAplic=null; }
+  if(!PERIM_APLIC.length || !document.getElementById('pa-ver').checked) return;
+  if(!mapa.getPane('perimAplic')){ const pn=mapa.createPane('perimAplic'); pn.style.zIndex=640; }
+  if(!RENDER_PA) RENDER_PA=L.svg({pane:'perimAplic'});
+  const cor=document.getElementById('pa-cor').value||'#ff1f1f';
+  const rot=document.getElementById('pa-rot').checked;
+  const pols=[];
+  for(const r of PERIM_APLIC){
+    const pg=L.polygon(r.aneisLL,{pane:'perimAplic',renderer:RENDER_PA,color:cor,weight:3,fill:false});
+    pg.bindPopup(htmlPerimAplic(r),{maxWidth:300});
+    if(rot) pg.bindTooltip(fmtHa(r.areaPer)+' ha',{permanent:true,direction:'center',className:'rotulo-faz'});
+    pols.push(pg);
+  }
+  camadaPerimAplic=L.layerGroup(pols).addTo(mapa);
+}
+/* SHP de polígonos com nº livre de vértices/partes (anéis em [lat,lon]) */
+function gerarSHPpoligonos(feicoes){
+  const recs=feicoes.map(f=>{
+    const partes=f.aneisLL.map(a=>{ const r=a.slice(); const p0=r[0], pn=r[r.length-1]; if(p0[0]!==pn[0]||p0[1]!==pn[1]) r.push(p0); return r; });
+    const nPts=partes.reduce((s,p)=>s+p.length,0);
+    return {partes, nPts, tam:44+4*partes.length+16*nPts};
+  });
+  const shpLen=100+recs.reduce((s,r)=>s+8+r.tam,0);
+  const shp=new DataView(new ArrayBuffer(shpLen)), shx=new DataView(new ArrayBuffer(100+8*recs.length));
+  let X0=Infinity,Y0=Infinity,X1=-Infinity,Y1=-Infinity;
+  for(const r of recs) for(const p of r.partes) for(const q of p){ if(q[1]<X0)X0=q[1]; if(q[1]>X1)X1=q[1]; if(q[0]<Y0)Y0=q[0]; if(q[0]>Y1)Y1=q[0]; }
+  for(const [dv,tb] of [[shp,shpLen],[shx,100+8*recs.length]]){
+    dv.setInt32(0,9994,false); dv.setInt32(24,tb/2,false); dv.setInt32(28,1000,true); dv.setInt32(32,5,true);
+    dv.setFloat64(36,X0,true); dv.setFloat64(44,Y0,true); dv.setFloat64(52,X1,true); dv.setFloat64(60,Y1,true);
+  }
+  let o=100;
+  recs.forEach((r,k)=>{
+    shx.setInt32(100+8*k,o/2,false); shx.setInt32(104+8*k,r.tam/2,false);
+    shp.setInt32(o,k+1,false); shp.setInt32(o+4,r.tam/2,false);
+    let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+    for(const p of r.partes) for(const q of p){ if(q[1]<a)a=q[1]; if(q[1]>c)c=q[1]; if(q[0]<b)b=q[0]; if(q[0]>d)d=q[0]; }
+    shp.setInt32(o+8,5,true); shp.setFloat64(o+12,a,true); shp.setFloat64(o+20,b,true); shp.setFloat64(o+28,c,true); shp.setFloat64(o+36,d,true);
+    shp.setInt32(o+44,r.partes.length,true); shp.setInt32(o+48,r.nPts,true);
+    let ip=0, po=o+52+4*r.partes.length;
+    r.partes.forEach((p,i)=>{ shp.setInt32(o+52+4*i,ip,true); ip+=p.length;
+      for(const q of p){ shp.setFloat64(po,q[1],true); shp.setFloat64(po+8,q[0],true); po+=16; } });
+    o+=8+r.tam;
+  });
+  return {shp:shp.buffer, shx:shx.buffer};
+}
+async function exportarPerimAplic(){
+  if(!PERIM_APLIC.length) return;
+  const s=gerarSHPpoligonos(PERIM_APLIC);
+  const campos=[['GRUPO','C',80],['FROTA','C',60],['CLIENTE','C',60],['FAZENDA','C',60],['TALHAO','C',60],['UNIDADE','C',60],
+    ['HA_PERIM','N',12,4],['HA_APLIC','N',12,4],['HA_BRUTA','N',12,4],['HA_SOBREP','N',12,4],['SOBREP_PCT','N',7,2],['PERIM_M','N',12,1]];
+  const linhas=PERIM_APLIC.map(r=>[r.rot,r.frota,r.cliente,r.fazenda,r.talhao,r.unidade,
+    (r.areaPer/1e4).toFixed(4),(r.aplic/1e4).toFixed(4),(r.bruta/1e4).toFixed(4),((r.bruta-r.aplic)/1e4).toFixed(4),
+    (r.aplic>0?(r.bruta-r.aplic)/r.aplic*100:0).toFixed(2),r.perimM.toFixed(1)]);
+  const zip=new JSZip(), base='PERIMETRO_APLICADO';
+  zip.file(base+'.shp',s.shp); zip.file(base+'.shx',s.shx); zip.file(base+'.dbf',gerarDBF(campos,linhas));
+  zip.file(base+'.prj',PRJ); zip.file(base+'.cpg','ISO-8859-1');
+  await entregarArquivo(await zip.generateAsync({type:'blob',compression:'DEFLATE'}), base+'.zip');
+}
+document.getElementById('pa-calc').addEventListener('click', calcularPerimAplic);
+document.getElementById('pa-exp').addEventListener('click', ()=>exportarPerimAplic().catch(e=>{ if(e.name!=='AbortError') alert('Erro: '+e.message); }));
+for(const id of ['pa-ver','pa-rot','pa-cor']) document.getElementById(id).addEventListener('change', desenharPerimAplic);
+
 /* ================= Exportação ================= */
 document.getElementById('btn-exportar').addEventListener('click', exportar);
 function nomeSeguro(s){
@@ -2479,8 +2897,8 @@ async function exportar(){
     if(err.name!=='AbortError') st.textContent='Erro: '+err.message;
   }
 }
-function gerarQuadsUnidade(u, passoM, inv){
-  const {cadeias, proj} = construirCadeias(u, null, passoM, inv);
+function gerarQuadsUnidade(u, passoM, inv, keep){
+  const {cadeias, proj} = construirCadeias(u, null, passoM, inv, keep);
   const quads=[];
   for(const cadeia of cadeias){
     const temSec = u.mask && u.ini && u.ini.secoes.length;
