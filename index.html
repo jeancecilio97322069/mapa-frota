@@ -1677,11 +1677,39 @@ function normalizarISO(xmlTxt, buf, frota, nome, dets, veiculo){
   const latA = lat.slice(), lonA = lon.slice();   // trilha da antena (velocidade)
   // seções reais (DVC + 00A1): cada seção na sua posição lateral, barra no recuo correto
   const geo = geometriaSecoesISO(L.dlvs, dets, veiculo);
-  let head=null, mask=null, ini=null;
+  let head=null, mask=null, ini=null, ini_rumo='trilha';
   if(geo){
     const cols = geo.blocos.map(k=>colFF(k));
     mask = new Int32Array(n);
-    head = rumoTrilha(lat, lon, tempo, n);
+    const desloca = (hd, lateral, recuo) => {
+      for(let i=0;i<n;i++){
+        if((latA[i]===0&&lonA[i]===0) || isNaN(hd[i])){ lat[i]=latA[i]; lon[i]=lonA[i]; continue; }
+        const h = hd[i]*Math.PI/180, sh=Math.sin(h), ch=Math.cos(h);
+        const dN = recuo*ch - lateral*sh, dE = recuo*sh + lateral*ch;
+        lat[i] = latA[i] + dN/ky;
+        lon[i] = lonA[i] + dE/(111320*Math.cos(latA[i]*Math.PI/180));
+      }
+    };
+    head = rumoTrilha(latA, lonA, tempo, n);
+    // rumo gravado pelo próprio trator (DDI 0x0090, 0,001°) — muito melhor que o da trilha nas
+    // manobras, principalmente com antena fora do eixo (a trilha do ponto gravado "vira" e a barra pula).
+    // Só usa se bater com a trilha nas retas.
+    const cHd = colFF(melhorDDI(0x0090));
+    if(cHd){
+      const hG = new Float32Array(n).fill(NaN); let ok=0, dif=[];
+      for(let i=0;i<n;i++){
+        const v=cHd[i]; if(isNaN(v) || Math.abs(v)>360000) continue;
+        hG[i]=((v/1000)%360+360)%360; ok++;
+        if(i%50===0 && !isNaN(head[i])) dif.push(Math.abs(((hG[i]-head[i])%360+540)%360-180));
+      }
+      dif.sort((x,y)=>x-y);
+      if(ok>n*0.8 && dif.length>20 && dif[dif.length>>1]<15){
+        let ult=NaN; for(let i=0;i<n;i++){ if(isNaN(hG[i])) hG[i]=ult; else ult=hG[i]; }
+        for(let i=0;i<n;i++) if(!isNaN(hG[i])) head[i]=hG[i];
+        ini_rumo = 'gravado';
+      }
+    }
+    if(geo.recuo || geo.lateral) desloca(head, geo.lateral||0, geo.recuo||0);
     const ns = geo.secoes.length;
     for(let i=0;i<n;i++){
       let m=0;
@@ -1690,15 +1718,8 @@ function normalizarISO(xmlTxt, buf, frota, nome, dets, veiculo){
         if(!isNaN(v) && (((v|0)>>>(2*(s&15)))&3)===1) m |= (1<<s);
       }
       mask[i]=m;
-      // antena (GPS) -> centro da barra: recuo ao longo do rumo + deslocamento lateral
-      if((geo.recuo||geo.lateral) && !(lat[i]===0&&lon[i]===0) && !isNaN(head[i])){
-        const h = head[i]*Math.PI/180, sh=Math.sin(h), ch=Math.cos(h);
-        const dN = geo.recuo*ch - geo.lateral*sh, dE = geo.recuo*sh + geo.lateral*ch;
-        lon[i] += dE/(111320*Math.cos(lat[i]*Math.PI/180));
-        lat[i] += dN/ky;
-      }
     }
-    ini = {secoes:geo.secoes, offsets:geo.offsets, largTotal:geo.largTotal, recuo:geo.recuo, lateral:geo.lateral, trator:geo.nomeTrator};
+    ini = {secoes:geo.secoes, offsets:geo.offsets, largTotal:geo.largTotal, recuo:geo.recuo, lateral:geo.lateral, trator:geo.nomeTrator, rumo:ini_rumo};
   }
   const cacheLarg = new Map();
   const largMask = mk => {
@@ -1706,6 +1727,7 @@ function normalizarISO(xmlTxt, buf, frota, nome, dets, veiculo){
     let s=0; for(let k=0;k<ini.secoes.length;k++) if(mk>>k & 1) s+=ini.secoes[k];
     cacheLarg.set(mk,s); return s;
   };
+  const cVel = colFF(melhorDDI(0x018D));   // velocidade real do trator, mm/s (com sinal)
   let j=0;
   for(let i=0;i<n;i++){
     let lg;
@@ -1720,7 +1742,8 @@ function normalizarISO(xmlTxt, buf, frota, nome, dets, veiculo){
     // velocidade GPS: janela de ~1 s
     while(j<i && tempo[i]-tempo[j] > 1200) j++;
     const dt = (tempo[i]-tempo[j])/1000;
-    if(dt>0.3 && !(latA[i]===0&&lonA[i]===0) && !(latA[j]===0&&lonA[j]===0)){
+    if(cVel && !isNaN(cVel[i])) vel[i]=Math.abs(cVel[i])*0.0036;
+    else if(dt>0.3 && !(latA[i]===0&&lonA[i]===0) && !(latA[j]===0&&lonA[j]===0)){
       const dx=(lonA[i]-lonA[j])*kx, dy=(latA[i]-latA[j])*ky;
       vel[i]=Math.hypot(dx,dy)/dt*3.6;
     }
@@ -2396,9 +2419,12 @@ function desenharMapa(manterVista){
     for(const cadeia of cadeias){
       let ini=0;
       for(let i=1;i<=cadeia.length;i++){
+        // corta o trecho quando o rumo muda > 10°: polígono comprido numa curva cruza com ele
+        // mesmo e o preenchimento par-ímpar do canvas abre "falhas" que não existem no campo
         const fimTrecho = i===cadeia.length ||
           (metrica && bucket(cadeia[i].cor)!==bucket(cadeia[ini].cor)) ||
-          (i-ini)>=300;
+          (i-ini)>=300 ||
+          Math.abs(((cadeia[i].head-cadeia[ini].head)%360+540)%360-180) > 10;
         if(!fimTrecho) continue;
         const fim = Math.min(i, cadeia.length-1);
         if(fim<=ini){ ini=i; continue; }
