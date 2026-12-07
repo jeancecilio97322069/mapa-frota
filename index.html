@@ -131,6 +131,35 @@ label{font-size:11px;font-weight:700;color:var(--tinta2);text-transform:uppercas
   #painel-mapa{top:56px}
 }
 .chip{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+/* ---- filtro nos cabeçalhos da tabela ---- */
+th.filt{cursor:pointer;user-select:none;white-space:nowrap}
+th.filt:hover{color:var(--verde)}
+th.filt .fic{display:inline-block;margin-left:4px;font-size:9px;opacity:.55}
+th.filt.on{color:var(--verde)}
+th.filt.on .fic{opacity:1}
+th.filt .fn{display:inline-block;background:var(--verde);color:#fff;border-radius:9px;padding:0 5px;margin-left:3px;font-size:9px}
+#tf-pop{position:fixed;z-index:3000;background:var(--painel);border:1px solid var(--borda);border-radius:10px;
+  box-shadow:0 4px 18px rgba(0,0,0,.22);width:280px;max-width:calc(100vw - 16px);display:none;padding:8px}
+#tf-pop.aberto{display:block}
+#tf-inp{width:100%;padding:9px 10px;border:1px solid var(--borda);border-radius:8px;font-size:14px;outline:none}
+#tf-inp:focus{border-color:var(--verde)}
+#tf-dica{font-size:10px;color:var(--tinta2);margin:4px 2px}
+#tf-lista{max-height:260px;overflow:auto;margin-top:4px}
+#tf-lista label{display:flex;align-items:center;gap:8px;padding:6px;margin:0;font-size:12px;font-weight:600;color:var(--tinta);
+  text-transform:none;letter-spacing:0;border-radius:6px;cursor:pointer}
+#tf-lista label:hover{background:rgba(46,125,70,.10)}
+#tf-lista input{width:15px;height:15px;accent-color:var(--verde);margin:0}
+#tf-lista .qt{margin-left:auto;color:var(--tinta2);font-family:var(--mono);font-size:10px}
+#tf-acoes{display:flex;gap:6px;margin-top:6px}
+#tf-acoes button{flex:1;padding:7px 4px;border:1px solid var(--borda);border-radius:7px;background:var(--painel);font-size:11px;font-weight:700;color:var(--tinta);cursor:pointer}
+#tf-acoes button.pri{background:var(--verde);border-color:var(--verde);color:#fff}
+#filtro-resumo{font-size:12px;color:var(--tinta2);margin:-4px 0 8px;display:none}
+#filtro-resumo a{color:var(--vermelho);font-weight:700;cursor:pointer;margin-left:6px}
+/* ---- modo foco (globo da tabela) ---- */
+#foco-barra{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:1003;background:var(--verde-esc);color:#fff;
+  border-radius:20px;padding:7px 8px 7px 14px;font-size:12px;display:none;align-items:center;gap:10px;box-shadow:0 2px 10px rgba(0,0,0,.3);max-width:calc(100% - 120px)}
+#foco-barra span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#foco-barra button{border:none;background:#fff;color:var(--verde-esc);border-radius:14px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0}
 /* ---- Busca de área (topo do mapa, estilo TAP) ---- */
 #busca-area{position:absolute;top:10px;left:10px;z-index:1002;width:300px;max-width:calc(100% - 64px)}
 #busca-cx{display:flex;align-items:center;background:var(--painel);border:1px solid var(--borda);
@@ -187,8 +216,9 @@ label{font-size:11px;font-weight:700;color:var(--tinta2);text-transform:uppercas
     </div>
     <div class="cartao" id="cartao-unids" style="display:none">
       <h2>Frotas e unidades carregadas</h2>
+      <div id="filtro-resumo"></div>
       <div style="overflow-x:auto"><table id="tab-unids">
-        <thead><tr><th>Frota</th><th>Unidade</th><th>Fonte</th><th>Cliente</th><th>Fazenda</th><th>Talhão (OS)</th><th>Operação</th><th class="globo" title="Ver no mapa">Mapa</th><th class="num">Registros</th><th>Início</th><th>Fim</th><th class="globo" title="Excluir unidade">Excluir</th></tr></thead>
+        <thead><tr><th class="filt" data-filt="frota">Frota</th><th>Unidade</th><th>Fonte</th><th class="filt" data-filt="cliente">Cliente</th><th class="filt" data-filt="fazenda">Fazenda</th><th class="filt" data-filt="os">Talhão (OS)</th><th>Operação</th><th class="globo" title="Ver no mapa">Mapa</th><th class="num">Registros</th><th>Início</th><th>Fim</th><th class="globo" title="Excluir unidade">Excluir</th></tr></thead>
         <tbody></tbody>
       </table></div>
     </div>
@@ -205,6 +235,7 @@ label{font-size:11px;font-weight:700;color:var(--tinta2);text-transform:uppercas
       <div id="busca-res"></div>
     </div>
     <button id="recolher" title="Opções">⚙︎</button>
+    <div id="foco-barra"><span id="foco-txt"></span><button type="button" id="foco-sair">Mostrar todas</button></div>
     <div id="camadas-wrap">
       <button id="camadas-btn" title="Camadas do mapa">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
@@ -368,6 +399,12 @@ label{font-size:11px;font-weight:700;color:var(--tinta2);text-transform:uppercas
     </div>
   </div>
 </main>
+<div id="tf-pop">
+  <input type="text" id="tf-inp" autocomplete="off" placeholder="Digite para buscar…">
+  <div id="tf-dica">Toque para marcar. Vários de uma vez: digite separados por vírgula ou espaço e aperte Enter.</div>
+  <div id="tf-lista"></div>
+  <div id="tf-acoes"><button type="button" id="tf-todos">Marcar listados</button><button type="button" id="tf-limpar">Limpar</button><button type="button" class="pri" id="tf-ok">OK</button></div>
+</div>
 
 <script>
 'use strict';
@@ -659,6 +696,7 @@ async function tratar(lista){
     if(desl.length) msg += ' · ATENÇÃO: '+[...new Set(desl.map(u=>'antena declarada a '+Math.abs(u.ini.lateral).toLocaleString('pt-BR')+' m p/ o lado no perfil do trator '+u.ini.trator))].join('; ')+' — faixas corrigidas igual ao monitor';
     if(ft.semFaz)     msg += ' · '+ft.semFaz+' sem fazenda'+(ft.comPoligono?'':' (importe o SHP de talhões/perímetros p/ resolver)');
     st.textContent = msg;
+    FOCO=null; atualizarBarraFoco();
     montarTabelas();
     montarSeletores();
     limparPerimAplic();
@@ -1925,14 +1963,84 @@ function bordas(cadeia){
 }
 
 /* ================= UI: tabelas / seletores ================= */
+/* ===== Filtro da tabela (cabeçalhos Frota/Cliente/Fazenda/OS): múltipla escolha com busca.
+   Vale para a tabela, o mapa e a exportação. Set vazio = todos. ===== */
+const FILTRO_TAB = {frota:new Set(), cliente:new Set(), fazenda:new Set(), os:new Set()};
+const VAL_TAB = {frota:u=>u.frota||'', cliente:u=>(u.cliente||'').trim(), fazenda:u=>(u.fazenda||'').trim(), os:u=>osDe(u)};
+const ROT_TAB = {frota:'frota', cliente:'cliente', fazenda:'fazenda', os:'OS'};
+const SEM_VALOR = '(vazio)';
+function nAplic(u){
+  if(u._na===undefined){ let a=0; for(let i=0;i<u.n;i++) if(u.larg[i]>0) a++; u._na=a; }
+  return u._na;
+}
+function passaFiltroTab(u){
+  for(const k in FILTRO_TAB){
+    const f=FILTRO_TAB[k]; if(!f.size) continue;
+    if(!f.has(VAL_TAB[k](u)||SEM_VALOR)) return false;
+  }
+  return true;
+}
+function filtroTabAtivo(){ return Object.values(FILTRO_TAB).some(f=>f.size); }
+const _norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+let _TF_COL=null;
+function abrirFiltroTab(col, th){
+  _TF_COL=col;
+  const pop=document.getElementById('tf-pop'), inp=document.getElementById('tf-inp');
+  inp.value=''; inp.placeholder='Digite '+(col==='os'?'o número da OS':'o nome da '+ROT_TAB[col])+'…';
+  listarFiltroTab('');
+  pop.classList.add('aberto');
+  const r=th.getBoundingClientRect(), w=pop.offsetWidth;
+  pop.style.left=Math.max(8, Math.min(r.left, window.innerWidth-w-8))+'px';
+  pop.style.top=Math.min(r.bottom+4, window.innerHeight-360)+'px';
+  setTimeout(()=>inp.focus(), 30);
+}
+function _valoresCol(col){
+  // contagem por valor considerando os OUTROS filtros (para não oferecer opção que não aparece)
+  const cont=new Map();
+  for(const u of UNIDADES){
+    let ok=true;
+    for(const k in FILTRO_TAB){ if(k===col) continue; const f=FILTRO_TAB[k]; if(f.size && !f.has(VAL_TAB[k](u)||SEM_VALOR)){ ok=false; break; } }
+    if(!ok) continue;
+    const v=VAL_TAB[col](u)||SEM_VALOR; cont.set(v,(cont.get(v)||0)+1);
+  }
+  for(const v of FILTRO_TAB[col]) if(!cont.has(v)) cont.set(v,0);
+  return [...cont.entries()].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR',{numeric:true}));
+}
+let _TF_LISTADOS=[];
+function listarFiltroTab(txt){
+  const col=_TF_COL, sel=FILTRO_TAB[col], el=document.getElementById('tf-lista');
+  const toks=_norm(txt).split(/[\s,;]+/).filter(Boolean);
+  let vals=_valoresCol(col);
+  if(toks.length) vals=vals.filter(([v])=>{ const n=_norm(v); return toks.some(t=>n.includes(t)) || _norm(txt).length && n.includes(_norm(txt)); });
+  // marcados primeiro
+  vals.sort((a,b)=>(sel.has(b[0])?1:0)-(sel.has(a[0])?1:0));
+  _TF_LISTADOS=vals.map(v=>v[0]);
+  el.innerHTML = vals.length ? vals.slice(0,400).map(([v,q],i)=>
+    '<label><input type="checkbox" data-i="'+i+'"'+(sel.has(v)?' checked':'')+'> '+escHtml(v)+'<span class="qt">'+q+'</span></label>').join('')
+    + (vals.length>400?'<div id="tf-dica">+'+(vals.length-400)+' — refine a busca</div>':'')
+    : '<div id="tf-dica">Nada encontrado.</div>';
+  el.querySelectorAll('input').forEach(c=>c.addEventListener('change',function(){
+    const v=_TF_LISTADOS[+this.dataset.i]; if(this.checked) sel.add(v); else sel.delete(v); aplicarFiltroTab();
+  }));
+}
+function aplicarFiltroTab(){
+  FOCO=null;
+  montarTabelas();
+  MAPA_SUJO=true;
+  if(typeof limparPerimAplic==='function') limparPerimAplic();
+  if(mapa && document.getElementById('tela-mapa').classList.contains('ativa')) desenharMapaFiltro();
+}
+function limparFiltroTab(){ for(const k in FILTRO_TAB) FILTRO_TAB[k].clear(); aplicarFiltroTab(); }
 function montarTabelas(){
   const tb = document.querySelector('#tab-unids tbody');
-  tb.innerHTML='';
+  let html='', nVis=0;
   UNIDADES.forEach((u,ix)=>{
+    if(!passaFiltroTab(u)) return;
+    nVis++;
     const tagPos = (u.fonteFT==='local') ? ' <span class="tag pos" title="Atribuído pela posição (GPS dentro do polígono do SHP/contorno) — o cadastro do TASKDATA não trazia este talhão">pos.</span>' : '';
     const cel = v => v ? escHtml(v) : '<span style="color:var(--tinta2)">—</span>';
-    tb.innerHTML += '<tr><td><span class="tag frota">'+u.frota+'</span></td>'+
-      '<td><span class="tag">'+u.nome+'</span></td><td>'+u.fonte+'</td>'+
+    html += '<tr><td><span class="tag frota">'+u.frota+'</span></td>'+
+      '<td><span class="tag">'+u.nome+'</span>'+(nAplic(u)?'':' <span class="tag pos" title="Nenhum ponto com seção ligada — só trajeto">sem aplicação</span>')+'</td><td>'+u.fonte+'</td>'+
       '<td style="font-family:inherit">'+cel(u.cliente)+'</td>'+
       '<td style="font-family:inherit">'+cel(u.fazenda)+(u.fazenda?tagPos:'')+'</td>'+
       '<td style="font-family:inherit"><b>'+cel(osDe(u))+'</b>'+(osDe(u)?tagPos:'')+'</td>'+
@@ -1942,6 +2050,23 @@ function montarTabelas(){
       '<td>'+u.dataHora(0)+'</td><td>'+u.dataHora(u.n-1)+'</td>'+
       '<td class="globo"><button class="btn-globo btn-lixo" data-del="'+ix+'" title="Excluir esta unidade">'+SVG_LIXO+'</button></td></tr>';
   });
+  tb.innerHTML = html || (UNIDADES.length ? '<tr><td colspan="12" style="font-family:inherit;color:var(--tinta2);padding:14px">Nenhuma unidade no filtro.</td></tr>' : '');
+  // cabeçalhos: marca os filtrados
+  document.querySelectorAll('#tab-unids th.filt').forEach(th=>{
+    const k=th.dataset.filt, n=FILTRO_TAB[k].size;
+    th.classList.toggle('on', n>0);
+    if(!th.dataset.rot) th.dataset.rot = th.textContent.trim();
+    th.innerHTML = escHtml(th.dataset.rot) + (n?'<span class="fn">'+n+'</span>':'<span class="fic">▼</span>');
+  });
+  const res=document.getElementById('filtro-resumo');
+  if(filtroTabAtivo()){
+    const partes=Object.keys(FILTRO_TAB).filter(k=>FILTRO_TAB[k].size).map(k=>{
+      const v=[...FILTRO_TAB[k]]; return ROT_TAB[k]+': '+(v.length<=3?v.join(', '):v.length+' selecionadas');
+    });
+    res.innerHTML='Filtro — '+escHtml(partes.join(' · '))+' · <b>'+nVis+' de '+UNIDADES.length+'</b> unidades <a id="filtro-limpar">limpar filtro</a>';
+    res.style.display='block';
+    document.getElementById('filtro-limpar').addEventListener('click', limparFiltroTab);
+  } else res.style.display='none';
   tb.querySelectorAll('.btn-globo[data-ix]').forEach(b=>b.addEventListener('click', ()=>focarUnidade(+b.dataset.ix)));
   tb.querySelectorAll('.btn-lixo').forEach(b=>b.addEventListener('click', ()=>excluirUnidade(+b.dataset.del)));
   document.getElementById('cartao-unids').style.display = UNIDADES.length?'block':'none';
@@ -1954,6 +2079,7 @@ function excluirUnidade(ix){
   const desc = 'Frota '+u.frota+' · '+u.nome+(osDe(u)?' · OS '+osDe(u):'')+' ('+u.n.toLocaleString('pt-BR')+' registros)';
   if(!confirm('Excluir esta unidade?\n\n'+desc)) return;
   UNIDADES.splice(ix,1);
+  FOCO=null; atualizarBarraFoco();
   // contornos internos (TASKDATA) da frota saem junto se não sobrou nenhuma unidade dela
   if(!UNIDADES.some(x=>x.frota===u.frota)){
     for(let k=TALHOES.length-1;k>=0;k--) if(TALHOES[k].frota===u.frota) TALHOES.splice(k,1);
@@ -1995,10 +2121,13 @@ function bboxUnidade(u){
 function focarUnidade(ix){
   const u = UNIDADES[ix]; if(!u) return;
   const bb = bboxUnidade(u); if(!bb) return;
-  let liberou = false;
+  // modo foco: o mapa mostra só esta pintura (rápido mesmo com arquivo grande) e não aplica
+  // filtro de área/dia — antes, com área filtrada, a pintura sumia e só ficava o satélite
+  FOCO = new Set([ix]);
+  let liberou = true;
   const selF = document.getElementById('sel-frota');
   if(selF.value!==TODAS && selF.value!==u.frota){ selF.value=TODAS; liberou=true; }
-  if(!unidPassaFiltro(u, FILTRO)){
+  if(!unidPassaFiltro(u, FILTRO) || FILTRO.area!==TODAS){
     FILTRO.cliente=TODAS; FILTRO.faz=TODAS; FILTRO.area=TODAS;
     for(const id of ['sel-cliente','sel-faz','sel-area']){ const el=document.getElementById(id); if(el) el.value=TODAS; }
     if(typeof limparBuscaArea==='function'){ try{ limparBuscaArea(); }catch(e){} }
@@ -2021,7 +2150,8 @@ function focarUnidade(ix){
   garantirMapa();
   setTimeout(()=>{
     mapa.invalidateSize();
-    if(!camada || liberou || MAPA_SUJO){ try{ desenharMapa(true); }catch(e){ console.warn('desenharMapa', e); } }
+    atualizarBarraFoco();
+    try{ desenharMapa(true); }catch(e){ console.warn('desenharMapa', e); }
     const lim = L.latLngBounds(bb[0], bb[1]);
     mapa.fitBounds(lim.pad(0.08), {maxZoom:18});
     // destaque rápido do enquadramento
@@ -2230,6 +2360,7 @@ function criarPickerDias(btnId, popId, wrapId, estado, onChange){
 }
 let _tmFiltro=null;
 function desenharMapaFiltro(){
+  if(FOCO){ FOCO=null; atualizarBarraFoco(); }   // mexeu em filtro do mapa: sai do modo foco
   const leg=document.getElementById('legenda');
   if(leg) leg.innerHTML='<i>Desenhando…</i>';
   clearTimeout(_tmFiltro);
@@ -2281,9 +2412,19 @@ const pickerExpCliente = criarPickerMulti('exp-cliente-btn','exp-cliente-pop','e
 const pickerExpFaz     = criarPickerMulti('exp-faz-btn','exp-faz-pop','exp-faz-wrap', EXP_FAZ,     'Todas as fazendas', null);
 const pickerExpArea    = criarPickerMulti('exp-area-btn','exp-area-pop','exp-area-wrap', EXP_AREA,    'Todas as áreas',    null);
 
+let FOCO=null;   // Set de índices de UNIDADES (globo da tabela) — mostra só essas pinturas
 function unidadesVisiveis(){
+  if(FOCO && FOCO.size) return [...FOCO].map(i=>UNIDADES[i]).filter(Boolean);
   const f = document.getElementById('sel-frota').value;
-  return UNIDADES.filter(u => (f===TODAS || u.frota===f) && unidPassaFiltro(u, FILTRO));
+  return UNIDADES.filter(u => (f===TODAS || u.frota===f) && unidPassaFiltro(u, FILTRO) && passaFiltroTab(u));
+}
+function atualizarBarraFoco(){
+  const b=document.getElementById('foco-barra'); if(!b) return;
+  if(FOCO && FOCO.size){
+    const u=UNIDADES[[...FOCO][0]];
+    document.getElementById('foco-txt').textContent='Só esta pintura: '+(u?[u.frota, u.fazenda, osDe(u)?'OS '+osDe(u):u.nome].filter(Boolean).join(' · '):'');
+    b.style.display='flex';
+  } else b.style.display='none';
 }
 
 /* ================= Mapa ================= */
@@ -2461,15 +2602,39 @@ function desenharMapa(manterVista){
           pg._u = u; pg._idx = cadeia[ini].idx;
           pg.on('click', abrirPopup);
           pols.push(pg);
-          for(const ll of anel){ if(!limites) limites=L.latLngBounds(ll,ll); else limites.extend(ll); }
+
         }
         ini=i;
       }
     }
   }
+  // nada aplicado (seções desligadas o tempo todo): mostra o trajeto p/ não ficar só o satélite
+  if(!pols.length){
+    for(const u of unids){
+      const passo=Math.max(1,Math.ceil(u.n/5000)); let lin=[], seg=[];
+      for(let i=0;i<u.n;i+=passo){
+        const la=u.lat[i], lo=u.lon[i];
+        if((la===0&&lo===0)||!isFinite(la)){ if(lin.length>1) seg.push(lin); lin=[]; continue; }
+        lin.push([la,lo]);
+      }
+      if(lin.length>1) seg.push(lin);
+      for(const sg of seg){
+        const pl=L.polyline(sg,{color:'#ffd21f',weight:3,dashArray:'6 6',opacity:.95});
+        pl.bindTooltip('Frota '+u.frota+' · '+u.nome+' — trajeto sem aplicação',{sticky:true});
+        pols.push(pl);
+      }
+      if(u.n===1 || !seg.length){ const k=u.lat.findIndex((v,i)=>v!==0||u.lon[i]!==0); if(k>=0) pols.push(L.circleMarker([u.lat[k],u.lon[k]],{radius:7,color:'#ffd21f',weight:3,fill:false})); }
+    }
+  }
+  for(const u of unids){ const bb=bboxUnidade(u); if(!bb) continue; if(!limites) limites=L.latLngBounds(bb[0],bb[1]); else limites.extend(L.latLngBounds(bb[0],bb[1])); }
   camada = L.layerGroup(pols).addTo(mapa);
   if(limites && manterVista!==true) mapa.fitBounds(limites.pad(0.05));
   // legenda
+  if(!areaTotal && unids.length){
+    document.getElementById('legenda').innerHTML='<b style="color:var(--vermelho)">Sem pintura</b>: nenhum ponto com seção ligada'+(unids.length===1?' nesta unidade':'')+
+      '.<br>Mostrando só o trajeto (tracejado amarelo).';
+    return;
+  }
   let html = '<b>'+(areaTotal/10000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' ha</b> (com sobreposição) · '+pols.length+' trechos';
   const fazendas = Object.keys(areaFaz).filter(f=>areaFaz[f]>0).sort();
   if(fazendas.length){
@@ -2877,6 +3042,7 @@ async function exportar(){
     // (cada Set vazio = "todos")
     let quads = [];
     for(const u of UNIDADES){
+      if(!passaFiltroTab(u)) continue;
       if(EXP_FROTA.size   && !EXP_FROTA.has(u.frota)) continue;
       if(EXP_CLIENTE.size && !EXP_CLIENTE.has((u.cliente||'').trim())) continue;
       if(EXP_FAZ.size     && !EXP_FAZ.has((u.fazenda||'').trim())) continue;
@@ -3566,6 +3732,28 @@ for(const id of ['chk-nomes-talh','sel-attr-talh'])
   desenharCamadasShp();
 })();
 
+/* ---- eventos: filtro da tabela + modo foco ---- */
+document.querySelectorAll('#tab-unids th.filt').forEach(th=>th.addEventListener('click', e=>{ e.stopPropagation(); abrirFiltroTab(th.dataset.filt, th); }));
+(function(){
+  const pop=document.getElementById('tf-pop'), inp=document.getElementById('tf-inp');
+  let tm=null;
+  inp.addEventListener('input', ()=>{ clearTimeout(tm); tm=setTimeout(()=>listarFiltroTab(inp.value),100); });
+  inp.addEventListener('keydown', e=>{
+    if(e.key==='Enter'){
+      e.preventDefault();
+      // vários termos (vírgula/espaço): marca quem bate EXATO com cada um; 1 termo: marca todos os listados
+      const toks=inp.value.split(/[\s,;]+/).map(_norm).filter(Boolean), sel=FILTRO_TAB[_TF_COL];
+      if(toks.length>1){ for(const v of _valoresCol(_TF_COL).map(x=>x[0])) if(toks.includes(_norm(v))) sel.add(v); }
+      else for(const v of _TF_LISTADOS) sel.add(v);
+      aplicarFiltroTab(); inp.value=''; listarFiltroTab('');
+    } else if(e.key==='Escape') pop.classList.remove('aberto');
+  });
+  document.getElementById('tf-todos').addEventListener('click', ()=>{ for(const v of _TF_LISTADOS) FILTRO_TAB[_TF_COL].add(v); aplicarFiltroTab(); listarFiltroTab(inp.value); });
+  document.getElementById('tf-limpar').addEventListener('click', ()=>{ FILTRO_TAB[_TF_COL].clear(); aplicarFiltroTab(); listarFiltroTab(inp.value); });
+  document.getElementById('tf-ok').addEventListener('click', ()=>pop.classList.remove('aberto'));
+  document.addEventListener('click', e=>{ if(pop.classList.contains('aberto') && !pop.contains(e.target)) pop.classList.remove('aberto'); });
+  document.getElementById('foco-sair').addEventListener('click', ()=>{ FOCO=null; atualizarBarraFoco(); desenharMapa(); });
+})();
 /* ================= Navegação ================= */
 document.querySelectorAll('.aba').forEach(b=>{
   b.addEventListener('click', ()=>{
@@ -3579,6 +3767,7 @@ document.querySelectorAll('.aba').forEach(b=>{
     }
   });
 });
+document.getElementById('sel-frota').addEventListener('change', ()=>{ FOCO=null; atualizarBarraFoco(); });
 for(const id of ['sel-frota','sel-cor','sel-pal','sel-opac','chk-inv'])
   document.getElementById(id).addEventListener('change', desenharMapa);
 document.getElementById('sel-cliente').addEventListener('change', function(){ FILTRO.cliente=this.value; desenharMapaFiltro(); });
